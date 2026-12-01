@@ -485,15 +485,17 @@
       <button type="button" class="primary-button" data-plugin-load>${escapeHtml(t('加载插件'))}</button>
     </div>`
 
-    dom.page.innerHTML = `<div class="page-inner plugins-page" data-plugins-dropzone>
-      ${pageTitle(t('插件'), '', headerActions)}
-      ${list.length > 1 ? `<div class="plugin-toolbar">
-        <label class="plugin-search-field">
-          ${icon('search')}
-          <input type="search" data-plugin-search value="${attr(searchQuery)}" placeholder="${attr(t('搜索插件'))}" autocomplete="off">
-        </label>
-      </div>` : ''}
-      <div id="pluginListContainer">${renderListMarkup()}</div>
+    dom.page.innerHTML = `<div class="plugins-page" data-plugins-dropzone>
+      <div class="page-inner plugins-page-content">
+        ${pageTitle(t('插件'), '', headerActions)}
+        ${list.length > 1 ? `<div class="plugin-toolbar">
+          <label class="plugin-search-field">
+            ${icon('search')}
+            <input type="search" data-plugin-search value="${attr(searchQuery)}" placeholder="${attr(t('搜索插件'))}" autocomplete="off">
+          </label>
+        </div>` : ''}
+        <div id="pluginListContainer">${renderListMarkup()}</div>
+      </div>
       <div class="plugin-drop-overlay" aria-hidden="true">
         <div class="plugin-drop-overlay-inner">
           ${icon('package')}
