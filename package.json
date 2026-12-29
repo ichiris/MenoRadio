@@ -1,6 +1,6 @@
 {
   "name": "menoradio",
-  "version": "0.18.0",
+  "version": "0.18.1",
   "description": "A calm, Fluent-inspired NetEase Cloud Music desktop player.",
   "main": "electron/main.cjs",
   "author": "ichiris",

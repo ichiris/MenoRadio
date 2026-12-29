@@ -428,6 +428,10 @@ window.MenoRadioI18n.register('en', {
 
   // Player style and recent features
   '播放器样式': 'Player style',
+  '歌曲点击行为': 'Track click behavior',
+  '单击播放': 'Single-click to play',
+  '双击播放': 'Double-click to play',
+  '元素同步缩放': 'Scale player elements',
   '新版': 'Modern',
   '旧版': 'Classic',
   '每日推荐请求失败': 'Could not load the Daily Mix',

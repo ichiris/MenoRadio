@@ -268,6 +268,8 @@ const state = {
   fontsLoading: false,
   fontSearchTimer: 0,
   audioQuality: localStorage.getItem('menoradio.audioQuality') || 'best',
+  trackClickMode: localStorage.getItem('menoradio.trackClickMode') === 'single' ? 'single' : 'double',
+  immersiveElementScaling: localStorage.getItem('menoradio.immersiveElementScaling') === 'true',
   audioNormalization: localStorage.getItem('menoradio.audioNormalization') !== 'false',
   mediaLoadingOptimization: localStorage.getItem('menoradio.mediaLoadingOptimization') !== 'false',
   quickQueueReveal: localStorage.getItem('menoradio.quickQueueReveal') !== 'false',
@@ -283,7 +285,7 @@ const state = {
     hideWhenPaused: true,
     fontFamily: 'system',
     fontSize: 30,
-    italic: false,
+    italic: true,
     bold: false,
     align: 'right',
     shadow: true,
@@ -464,6 +466,7 @@ const themes = [
 ]
 
 const playerStyles = [['modern', '新版'], ['legacy', '旧版']]
+const trackClickModes = [['single', '单击播放'], ['double', '双击播放']]
 
 function allThemes() {
   const extra = (plugins?.getThemes?.() || []).map((item) => [item.id, item.label])
@@ -1069,7 +1072,7 @@ function renderTrackTable(tracks, options = {}) {
     return `<div class="empty-state"><div class="empty-state-inner"><div class="empty-icon">${icon('list')}</div><h2>${escapeHtml(title)}</h2>${description ? `<p>${escapeHtml(description)}</p>` : ''}</div></div>`
   }
   const visibleTracks = options.limit == null ? tracks : tracks.slice(0, options.limit)
-  return `<div class="track-section"${options.playOnClick ? ' data-play-track-on-click' : ''}>${visibleTracks.map((track, index) => `<div class="track-row ${state.current?.id === track.id ? 'playing' : ''}" data-track-index="${index}" role="button" tabindex="0" draggable="true">
+  return `<div class="track-section"${options.keyboardPlayback ? ' data-track-keyboard-playback' : ''}>${visibleTracks.map((track, index) => `<div class="track-row ${state.current?.id === track.id ? 'playing' : ''}" data-track-index="${index}" role="button" tabindex="0" draggable="true">
     <span class="track-index">${String(index + 1).padStart(2, '0')}</span>
     <div class="track-main"><img class="track-cover" ${thumbnailAttributes(track.cover, thumbnailPixelSize(40))} alt=""><span class="track-copy"><span class="track-name">${escapeHtml(track.name)}${track.alias ? ` <small>(${escapeHtml(track.alias)})</small>` : ''}</span><span class="track-artist">${escapeHtml(track.artist)}</span></span></div>
     <span class="track-album">${escapeHtml(track.album)}</span>
@@ -1152,7 +1155,7 @@ async function renderHome() {
       <div class="section-title"><h2>${state.loggedIn ? t('为你推荐') : t('热门歌单')}</h2><button data-route-link="search">${escapeHtml(t('发现更多'))} ›</button></div>
       ${renderCards(home.playlists.slice(0, 6))}
       <div class="section-title"><h2>${hasDaily ? t('你的今日歌曲') : t('新歌速递')}</h2>${hasDaily ? `<button type="button" data-route-link="daily">${escapeHtml(t('查看全部'))} ›</button>` : `<button type="button" data-play-home>${escapeHtml(t('播放全部'))} ›</button>`}</div>
-      ${hasDaily ? renderTrackTable(todayDailyTracks(), { limit: 10, playOnClick: true }) : renderTrackTable(home.newSongs.slice(0, 10))}
+      ${hasDaily ? renderTrackTable(todayDailyTracks(), { limit: 10, keyboardPlayback: true }) : renderTrackTable(home.newSongs.slice(0, 10))}
     </div>`
   } catch (error) {
     if (state.route === 'home' && dom.page.firstElementChild === page) renderError(t('主页加载失败'), error.message, () => { state.home = null; renderHome() })
@@ -1890,7 +1893,7 @@ async function loadSystemFonts() {
 }
 
 function renderSettings() {
-  const version = '0.18.0'
+  const version = '0.18.1'
   const pluginCards = plugins?.getSettingsCards?.() || []
   dom.page.innerHTML = `<div class="page-inner">${pageTitle(t('设置'))}
     <div class="settings-grid">
@@ -1908,9 +1911,11 @@ function renderSettings() {
         </div>
       </div></section>
       <section class="settings-card theme-setting-card"><div><h3>${escapeHtml(t('播放器样式'))}</h3></div>${choicePickerMarkup('player-style', state.playerStyle || (state.legacyPlayer ? 'legacy' : 'modern'), allPlayerStyles(), t('播放器样式'))}</section>
+      <section class="settings-card"><div><h3>${escapeHtml(t('元素同步缩放'))}</h3></div><label class="setting-switch"><input type="checkbox" data-immersive-element-scaling aria-label="${attr(t('元素同步缩放'))}" ${state.immersiveElementScaling ? 'checked' : ''}><i></i></label></section>
       <section class="settings-card" data-modern-player-setting ${state.legacyPlayer ? 'hidden' : ''}><div><h3>${escapeHtml(t('逐字高亮'))}</h3></div><label class="setting-switch" title="${attr(t('支持逐字歌词的歌曲按演唱进度逐字点亮'))}"><input type="checkbox" data-word-highlight ${state.wordHighlight ? 'checked' : ''}><i></i></label></section>
       <section class="settings-card" data-modern-player-setting ${state.legacyPlayer ? 'hidden' : ''}><div><h3>${escapeHtml(t('景深模糊'))}</h3></div><label class="setting-switch" title="${attr(t('远离当前句的歌词逐渐模糊'))}"><input type="checkbox" data-depth-blur ${state.depthBlur ? 'checked' : ''}><i></i></label></section>
       <h2 class="settings-section-label">${escapeHtml(t('播放'))}</h2>
+      <section class="settings-card theme-setting-card"><div><h3>${escapeHtml(t('歌曲点击行为'))}</h3></div>${choicePickerMarkup('track-click-mode', state.trackClickMode, trackClickModes, t('歌曲点击行为'))}</section>
       <section class="settings-card quality-setting-card"><div><h3>${escapeHtml(t('音质'))}</h3></div>${choicePickerMarkup('audio-quality', state.audioQuality, audioQualities, t('音质'))}</section>
       <section class="settings-card"><div><h3>${escapeHtml(t('音量均衡'))}</h3></div><label class="setting-switch" title="${attr(t('按歌曲的 ReplayGain 固定调整播放增益'))}"><input type="checkbox" data-audio-normalization ${state.audioNormalization ? 'checked' : ''}><i></i></label></section>
       <section class="settings-card"><div><h3>${escapeHtml(t('媒体加载优化'))}</h3></div><label class="setting-switch"><input type="checkbox" data-media-loading-optimization ${state.mediaLoadingOptimization ? 'checked' : ''}><i></i></label></section>
@@ -4987,11 +4992,13 @@ function applyImmersiveLayout(immediate = false) {
   if (!content) return
   const width = window.innerWidth
   const height = window.innerHeight
-  const signature = `${width}:${height}:${state.lyricScale}:${state.legacyPlayer}`
+  const signature = `${width}:${height}:${state.lyricScale}:${state.legacyPlayer}:${state.immersiveElementScaling}`
   if (state.immersiveLayoutSignature === signature) return
   invalidateImmersiveLyricContainment()
   state.immersiveLayoutSignature = signature
   const clamp = (minimum, value, maximum) => Math.max(minimum, Math.min(maximum, value))
+  const viewportRatio = Math.min(width / 1420, height / 880)
+  const elementScale = state.immersiveElementScaling ? clamp(1, viewportRatio ** .7, 2) : 1
   const cover = Math.round(clamp(288, Math.min((height - 100) * .48, width * .32), 700))
   const gap = Math.round(clamp(26, width * .0195, 50))
   const padding = Math.round(clamp(38, width * .035, 90))
@@ -5000,7 +5007,7 @@ function applyImmersiveLayout(immediate = false) {
   const compactLyricsBonus = width < 1280 ? clamp(0, (1280 - width) * .36, 100) : 0
   const responsiveLyricsWidth = width * .40 + compactLyricsBonus
   const lyricsWidth = Math.round(clamp(390, Math.min(available - compactLyricsInset, responsiveLyricsWidth), 1020))
-  const panelTail = Math.round(clamp(226, height * .27 - 35, 330))
+  const panelTail = Math.round(clamp(226, height * .27 - 35, 330) + 80 * (elementScale - 1))
   const panelHeight = Math.min(cover + panelTail, Math.max(0, height - 110))
   const autoLyricFontSize = adaptiveLyricFontSize(lyricsWidth, panelHeight)
   const focusRatio = clamp(.17, .17 + Math.max(0, height - 680) / 920 * .06, .23)
@@ -5017,6 +5024,8 @@ function applyImmersiveLayout(immediate = false) {
   content.style.setProperty('--content-shift', `${compactShift}px`)
   content.style.setProperty('--content-height', `${Math.max(0, height - 74)}px`)
   dom.immersive.style.setProperty('--auto-lyric-font-size', `${autoLyricFontSize}px`)
+  dom.immersive.style.setProperty('--immersive-element-scale', elementScale)
+  dom.immersive.style.setProperty('--immersive-lyric-font-scale', 1 + (elementScale - 1) * .45)
   if (immediate) {
     updateLyricScrollFocus(state.focusLyric, state.activeLyric, state.activeLyric, true, true)
     requestAnimationFrame(() => content.classList.remove('layout-instant'))
@@ -6257,13 +6266,13 @@ function bindEvents() {
 
   dom.page.addEventListener('click', onPageClick)
   dom.page.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && !event.repeat && event.target.matches('[data-play-track-on-click] [data-track-index]')) {
+    if (event.key === 'Enter' && !event.repeat && event.target.matches('[data-track-keyboard-playback] [data-track-index]')) {
       event.preventDefault()
       event.target.click()
     }
   })
   dom.page.addEventListener('dblclick', (event) => {
-    if (event.target.closest('button, input, a, [data-play-track-on-click]')) return
+    if (state.trackClickMode !== 'double' || event.button !== 0 || event.target.closest('button, input, a')) return
     const row = event.target.closest('[data-track-index]')
     if (!row) return
     const index = Number(row.dataset.trackIndex)
@@ -6355,6 +6364,12 @@ function bindEvents() {
     if (query) navigate('search', { keywords: query, type: state.searchType || 1018 })
   })
   dom.page.addEventListener('input', (event) => {
+    if (event.target.matches('[data-immersive-element-scaling]')) {
+      state.immersiveElementScaling = event.target.checked
+      localStorage.setItem('menoradio.immersiveElementScaling', String(state.immersiveElementScaling))
+      applyImmersiveLayout(true)
+      return
+    }
     if (event.target.matches('[data-audio-normalization]')) {
       state.audioNormalization = event.target.checked
       localStorage.setItem('menoradio.audioNormalization', String(state.audioNormalization))
@@ -6569,7 +6584,8 @@ function bindEvents() {
     event.preventDefault()
     const item = event.target.closest('[data-queue-index]')
     const targetIndex = item ? Number(item.dataset.queueIndex) : state.queue.length
-    const after = item ? event.clientY > item.getBoundingClientRect().top + item.offsetHeight / 2 : true
+    const bounds = item?.getBoundingClientRect()
+    const after = bounds ? event.clientY > bounds.top + bounds.height / 2 : true
     state.queueDropIndex = targetIndex + (item && after ? 1 : 0)
     if (state.dragSource === 'queue' && queueReorderTarget(state.queueDragIndex, state.queueDropIndex) === state.queueDragIndex) {
       setDragInsertionMarker(null)
@@ -7210,6 +7226,12 @@ function onPageClick(event) {
       else changeLanguage(value)
       return
     }
+    if (name === 'track-click-mode' && trackClickModes.some(([mode]) => mode === value)) {
+      state.trackClickMode = value
+      localStorage.setItem('menoradio.trackClickMode', value)
+      updateChoicePicker(control, value)
+      return
+    }
     if (name === 'player-style' && allPlayerStyles().some(([style]) => style === value)) {
       const legacy = value === 'legacy'
       if (state.playerStyle !== value || state.legacyPlayer !== legacy) {
@@ -7268,10 +7290,9 @@ function onPageClick(event) {
   const row = event.target.closest('[data-track-index]')
   if (row) {
     const index = Number(row.dataset.trackIndex)
-    if (row.closest('[data-play-track-on-click]')) {
-      if (event.detail <= 1 && state.pageTracks[index]) return playTracks(state.pageTracks, index, { keepSelectedFirst: true })
-      return
-    }
+    const singleClick = event.button === 0 && event.detail === 1 && state.trackClickMode === 'single'
+    const keyboardClick = event.detail === 0 && row.closest('[data-track-keyboard-playback]')
+    if ((singleClick || keyboardClick) && state.pageTracks[index]) return playTracks(state.pageTracks, index, { keepSelectedFirst: true })
     state.selectedTrackIndex = index
     $$('.track-row', dom.page).forEach((item) => item.classList.toggle('selected', item === row))
     return

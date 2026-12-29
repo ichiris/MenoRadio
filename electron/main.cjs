@@ -944,7 +944,7 @@ const floatingLyricsDefaults = {
   hideWhenPaused: true,
   fontFamily: 'system',
   fontSize: 30,
-  italic: false,
+  italic: true,
   bold: false,
   align: 'right',
   shadow: true,
@@ -1002,7 +1002,8 @@ function loadFloatingLyricsState() {
   try {
     const saved = JSON.parse(fs.readFileSync(floatingLyricsPath(), 'utf8'))
     floatingLyricsState = {
-      config: sanitizeFloatingLyricsConfig(saved.config),
+      // Older saved configs without an italic field used upright text.
+      config: sanitizeFloatingLyricsConfig({ italic: false, ...saved.config }),
       bounds: saved.bounds && Number.isFinite(saved.bounds.x) ? saved.bounds : null,
     }
   } catch {

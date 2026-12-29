@@ -1,7 +1,7 @@
 // Settings -> Plugins management page and dialogs for MenoRadio.
 ;((root) => {
   let searchQuery = ''
-  let appVersionCache = '0.18.0'
+  let appVersionCache = '0.18.1'
   let settingsRenderGeneration = 0
 
   function alertBadge(plugin, t) {
