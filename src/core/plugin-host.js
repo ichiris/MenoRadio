@@ -116,11 +116,12 @@ ${selector} .floating-color-swatch { border-color: var(--line-strong); }
     const actionPatches = new Map() // actionName -> Array<{ pluginId, original, wrapper }>
     const hostChangeListeners = new Set()
 
-    // Shared lazy Web Audio API graph for audio effect / visualizer plugins.
+    // Share one media element source between the player and audio plugins.
     const audioGraph = {
       context: null,
       source: null,
       analyser: null,
+      spatialVolume: null,
       nodes: [], // Array<{ pluginId, input, output, dispose }>
     }
 
@@ -130,10 +131,16 @@ ${selector} .floating-color-swatch { border-color: var(--line-strong); }
       const AudioCtx = win.AudioContext || win.webkitAudioContext
       if (!AudioCtx) throw new Error('Web Audio API unavailable')
       if (!audioGraph.context) {
-        audioGraph.context = new AudioCtx()
-        audioGraph.source = audioGraph.context.createMediaElementSource(audioElement)
-        audioGraph.analyser = audioGraph.context.createAnalyser()
-        audioGraph.analyser.fftSize = 256
+        const context = new AudioCtx()
+        const analyser = context.createAnalyser()
+        analyser.fftSize = 256
+        try {
+          const source = context.createMediaElementSource(audioElement)
+          Object.assign(audioGraph, { context, source, analyser })
+        } catch (error) {
+          void context.close()
+          throw error
+        }
         reconnectAudioGraph()
       }
       if (audioGraph.context.state === 'suspended') {
@@ -156,8 +163,25 @@ ${selector} .floating-color-swatch { border-color: var(--line-strong); }
           current = entry.output
         }
       }
+      if (audioGraph.spatialVolume) {
+        current.connect(audioGraph.spatialVolume.input)
+        current = audioGraph.spatialVolume.output
+      }
       current.connect(audioGraph.analyser)
       audioGraph.analyser.connect(audioGraph.context.destination)
+    }
+
+    function setSpatialVolume(enabled, volume, muted, strength) {
+      if (!enabled && !audioGraph.spatialVolume) return
+      const graph = ensureAudioGraph()
+      if (!graph.spatialVolume) {
+        const effect = core.createSpatialVolume(graph.context)
+        effect.update(enabled, volume, muted, strength)
+        graph.spatialVolume = effect
+        reconnectAudioGraph()
+        return
+      }
+      graph.spatialVolume.update(enabled, volume, muted, strength)
     }
 
     function notifyHostChanged(reason = 'updated') {
@@ -1203,6 +1227,7 @@ ${selector} .floating-color-swatch { border-color: var(--line-strong); }
 
     return {
       initialize,
+      setSpatialVolume,
       sync,
       activatePlugin,
       deactivatePlugin,

@@ -497,6 +497,10 @@ img[data-thumbnail-state="ready"] { opacity: 1; }
 .setting-range { width: 210px; display: flex; align-items: center; gap: 10px; }
 .setting-range input { flex: 1; accent-color: var(--accent); }
 .setting-range output { width: 38px; color: var(--text-muted); font-size: 12px; text-align: right; }
+.spatial-strength-range { width: 250px; color: var(--text-soft); font-size: 13px; white-space: nowrap; }
+.spatial-strength-range input[type="range"] { min-width: 0; height: 24px; background: transparent; cursor: pointer; }
+.spatial-strength-range input[type="range"]::-webkit-slider-thumb { opacity: 1; }
+.spatial-strength-range input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .floating-font-picker-control .font-picker-popover { top: 43px; }
 .floating-font-popover .font-picker-list { max-height: 280px; }
 .floating-lyrics-setting-card:has(.font-picker-popover.open), .floating-lyrics-setting-card:has(.choice-picker-popover.open) { z-index: 8; }
