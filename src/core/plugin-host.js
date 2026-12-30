@@ -171,17 +171,17 @@ ${selector} .floating-color-swatch { border-color: var(--line-strong); }
       audioGraph.analyser.connect(audioGraph.context.destination)
     }
 
-    function setSpatialVolume(enabled, volume, muted, strength) {
+    function setSpatialVolume(enabled, volume, muted, strength, hrtf) {
       if (!enabled && !audioGraph.spatialVolume) return
       const graph = ensureAudioGraph()
       if (!graph.spatialVolume) {
         const effect = core.createSpatialVolume(graph.context)
-        effect.update(enabled, volume, muted, strength)
+        effect.update(enabled, volume, muted, strength, hrtf)
         graph.spatialVolume = effect
         reconnectAudioGraph()
         return
       }
-      graph.spatialVolume.update(enabled, volume, muted, strength)
+      graph.spatialVolume.update(enabled, volume, muted, strength, hrtf)
     }
 
     function notifyHostChanged(reason = 'updated') {

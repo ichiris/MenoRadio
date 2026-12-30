@@ -217,6 +217,7 @@ window.MenoRadioI18n.register('en', {
   '超清母带': 'Ultra HD master',
   '音量均衡': 'Volume normalization',
   '空间音量': 'Spatial volume',
+  'HRTF 双耳空间音效': 'HRTF binaural audio',
   '空间音量强度': 'Spatial volume intensity',
   '轻柔': 'Subtle',
   '强烈': 'Strong',

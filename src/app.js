@@ -273,6 +273,7 @@ const state = {
   immersiveElementScaling: localStorage.getItem('menoradio.immersiveElementScaling') === 'true',
   audioNormalization: localStorage.getItem('menoradio.audioNormalization') !== 'false',
   spatialVolume: localStorage.getItem('menoradio.spatialVolume') === 'true',
+  spatialHrtf: localStorage.getItem('menoradio.spatialHrtf') === 'true',
   spatialVolumeStrength: Number.isFinite(savedSpatialStrength) ? clamp(Math.round(savedSpatialStrength), 0, 100) : 100,
   mediaLoadingOptimization: localStorage.getItem('menoradio.mediaLoadingOptimization') !== 'false',
   quickQueueReveal: localStorage.getItem('menoradio.quickQueueReveal') !== 'false',
@@ -1922,7 +1923,11 @@ function renderSettings() {
       <section class="settings-card quality-setting-card"><div><h3>${escapeHtml(t('音质'))}</h3></div>${choicePickerMarkup('audio-quality', state.audioQuality, audioQualities, t('音质'))}</section>
       <section class="settings-card"><div><h3>${escapeHtml(t('音量均衡'))}</h3></div><label class="setting-switch" title="${attr(t('按歌曲的 ReplayGain 固定调整播放增益'))}"><input type="checkbox" data-audio-normalization ${state.audioNormalization ? 'checked' : ''}><i></i></label></section>
       <section class="settings-card"><div><h3>${escapeHtml(t('空间音量'))}</h3></div><label class="setting-switch"><input type="checkbox" data-spatial-volume aria-label="${attr(t('空间音量'))}" ${state.spatialVolume ? 'checked' : ''}><i></i></label></section>
-      <section class="settings-card" data-spatial-strength-row ${state.spatialVolume ? '' : 'hidden'}>
+      <section class="settings-card" data-spatial-option ${state.spatialVolume ? '' : 'hidden'}>
+        <div><h3>${escapeHtml(t('HRTF 双耳空间音效'))}</h3></div>
+        <label class="setting-switch"><input type="checkbox" data-spatial-hrtf aria-label="${attr(t('HRTF 双耳空间音效'))}" ${state.spatialHrtf ? 'checked' : ''}><i></i></label>
+      </section>
+      <section class="settings-card" data-spatial-option data-spatial-strength-row ${state.spatialVolume ? '' : 'hidden'}>
         <h3><label for="spatialVolumeStrength">${escapeHtml(t('空间音量强度'))}</label></h3>
         <div class="setting-range spatial-strength-range">
           <span>${escapeHtml(t('轻柔'))}</span>
@@ -2298,15 +2303,14 @@ function applyEffectiveAudioVolume() {
 function syncSpatialVolume() {
   if (!plugins && !state.spatialVolume) return
   try {
-    plugins.setSpatialVolume(state.spatialVolume, state.userVolume, dom.audio.muted, state.spatialVolumeStrength / 100)
+    plugins.setSpatialVolume(state.spatialVolume, state.userVolume, dom.audio.muted, state.spatialVolumeStrength / 100, state.spatialHrtf)
   } catch (error) {
     console.warn('[audio] Spatial volume unavailable:', error)
     state.spatialVolume = false
     localStorage.removeItem('menoradio.spatialVolume')
     const toggle = $('[data-spatial-volume]', dom.page)
     if (toggle) toggle.checked = false
-    const strengthRow = $('[data-spatial-strength-row]', dom.page)
-    if (strengthRow) strengthRow.hidden = true
+    for (const row of $$('[data-spatial-option]', dom.page)) row.hidden = true
     toast(t('无法开启空间音量'), t('操作失败'), 'error')
   }
 }
@@ -6404,7 +6408,13 @@ function bindEvents() {
     if (event.target.matches('[data-spatial-volume]')) {
       state.spatialVolume = event.target.checked
       localStorage.setItem('menoradio.spatialVolume', String(state.spatialVolume))
-      $('[data-spatial-strength-row]', dom.page).hidden = !state.spatialVolume
+      for (const row of $$('[data-spatial-option]', dom.page)) row.hidden = !state.spatialVolume
+      syncSpatialVolume()
+      return
+    }
+    if (event.target.matches('[data-spatial-hrtf]')) {
+      state.spatialHrtf = event.target.checked
+      localStorage.setItem('menoradio.spatialHrtf', String(state.spatialHrtf))
       syncSpatialVolume()
       return
     }

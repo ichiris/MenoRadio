@@ -1,102 +1,136 @@
 ;(() => {
-  const subtleRoom = {
-    duration: .2, tailStart: .025, decay: 35, amplitude: .018,
-    levels: [.58, .44, -.32, .24, -.16],
-  }
-  const strongRoom = {
-    duration: .36, tailStart: .018, decay: 20, amplitude: .031,
-    levels: [.46, .35, -.27, .21, -.15],
-    highpass: 560,
-  }
-
-  // Short, staggered reflections followed by a diffuse tail. Each stereo
-  // channel keeps its own signal, with slightly different arrival times.
-  function smallRoomImpulse(context, room) {
+  // Sparse returns from distant surfaces. Different arrivals and diffuse
+  // tails on each side keep the ambience wide even for a mono source.
+  function openSpaceImpulse(context) {
     const rate = context.sampleRate
-    const impulse = context.createBuffer(2, Math.ceil(rate * room.duration), rate)
-    const arrivals = [[11, 19, 28, 41, 53], [14, 17, 32, 37, 57]]
-    const start = Math.round(rate * room.tailStart)
-    const amplitude = room.amplitude * Math.sqrt(48000 / rate)
-    // Use the same diffuse field on every launch to keep the room's tone stable.
+    const impulse = context.createBuffer(2, Math.ceil(rate * .72), rate)
+    const arrivals = [[24, 43, 56, 81], [29, 38, 63, 74]]
+    const levels = [.26, -.19, .13, .08]
+    const start = Math.round(rate * .038)
+    const amplitude = .012 * Math.sqrt(48000 / rate)
     let seed = 1729
     for (let channel = 0; channel < 2; channel++) {
       const samples = impulse.getChannelData(channel)
       for (let i = start; i < samples.length; i++) {
         seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
-        const decay = Math.exp(-room.decay * (i - start) / rate)
-        samples[i] = (seed / 0x80000000 - 1) * amplitude * decay
+        const time = (i - start) / rate
+        const envelope = Math.min(1, time / .02) * Math.exp(-9.5 * time)
+        samples[i] = (seed / 0x80000000 - 1) * amplitude * envelope
       }
       arrivals[channel].forEach((ms, index) => {
-        samples[Math.round(rate * ms / 1000)] = room.levels[index]
+        samples[Math.round(rate * ms / 1000)] += levels[index]
       })
     }
     return impulse
   }
 
-  function createReflections(context, preset, output) {
+  function createReflections(context, output) {
+    const input = context.createBiquadFilter()
+    input.type = 'highpass'
+    input.frequency.value = 190
+    input.Q.value = -3
     const damping = context.createBiquadFilter()
     damping.type = 'lowpass'
-    damping.frequency.value = 4800
+    damping.frequency.value = Math.min(10000, context.sampleRate / 2)
     damping.Q.value = -3
-    let input = damping
-    if (preset.highpass) {
-      input = context.createBiquadFilter()
-      input.type = 'highpass'
-      input.frequency.value = preset.highpass
-      input.Q.value = -3
-      input.connect(damping)
-    }
-    const room = context.createConvolver()
-    room.normalize = false
-    room.buffer = smallRoomImpulse(context, preset)
+    const space = context.createConvolver()
+    space.normalize = false
+    space.buffer = openSpaceImpulse(context)
     const reflections = context.createGain()
     reflections.gain.value = 0
-    damping.connect(room).connect(reflections).connect(output)
+    input.connect(damping).connect(space).connect(reflections).connect(output)
     return { input, gain: reflections.gain }
   }
 
+  // Two early returns from the front sides, ahead of the diffuse field.
+  // Keep the direct path unfiltered by the HRTF to preserve vocal clarity.
+  function createBinauralSend(context, source, output) {
+    const send = context.createGain()
+    send.gain.value = 0
+    // Upmix mono before splitting so both virtual sources receive it.
+    send.channelCountMode = 'explicit'
+    send.channelCount = 2
+    const highpass = context.createBiquadFilter()
+    highpass.type = 'highpass'
+    highpass.frequency.value = 250
+    highpass.Q.value = -3
+    const channels = context.createChannelSplitter(2)
+    send.connect(highpass).connect(channels)
+    for (const side of [0, 1]) {
+      const delay = context.createDelay(.02)
+      delay.delayTime.value = side === 0 ? .005 : .011
+      const panner = context.createPanner()
+      panner.panningModel = 'HRTF'
+      panner.rolloffFactor = 0
+      panner.positionX.value = side === 0 ? -1.73 : 1.73
+      panner.positionZ.value = -1
+      channels.connect(delay, side)
+      delay.connect(panner).connect(output)
+    }
+    source.connect(send)
+    return send.gain
+  }
+
   function createSpatialVolume(context) {
-    const input = context.createBiquadFilter()
-    input.type = 'highshelf'
-    input.frequency.value = 3000
-    input.gain.value = 0
+    // Blend in (L + R) / 2 to narrow the source without changing its center.
+    // The stereo reflections are generated after this blend.
+    const input = context.createGain()
+    const stereo = context.createGain()
+    const mono = context.createGain()
+    mono.channelCountMode = 'explicit'
+    mono.channelCount = 1
+    mono.gain.value = 0
+    const source = context.createGain()
+    input.connect(stereo).connect(source)
+    input.connect(mono).connect(source)
+
+    const lowMid = context.createBiquadFilter()
+    lowMid.type = 'peaking'
+    lowMid.frequency.value = 320
+    lowMid.Q.value = .8
+    const air = context.createBiquadFilter()
+    air.type = 'highshelf'
+    air.frequency.value = Math.min(8000, context.sampleRate / 2)
     const direct = context.createGain()
     const output = context.createGain()
-    input.connect(direct).connect(output)
+    source.connect(lowMid).connect(air).connect(direct).connect(output)
 
-    // Crossfade the two fixed impulses instead of rebuilding them during a drag.
-    const subtle = createReflections(context, subtleRoom, output)
-    const strong = createReflections(context, strongRoom, output)
-    let lastSubtle = 0
-    let lastStrong = 0
+    const reflections = createReflections(context, output)
+    let binauralSend
+    let lastBinaural = 0
+    let lastDistance = 0
     let silent = false
-    function update(enabled, volume, muted, strength = 1) {
+    function update(enabled, volume, muted, strength = 1, hrtf = false) {
       // Keep the top 20% dry. ReplayGain varies by song, so only the user's
       // slider position should determine the apparent distance.
-      const level = enabled ? Math.min(1, volume / .8) : 1
-      const amount = 1 - level
-      const subtleMix = (1 - strength) * amount * amount * (3 - 2 * amount)
-      const strongMix = strength * (1 - level ** 1.6)
+      const amount = enabled ? 1 - Math.min(1, volume / .8) : 0
+      const distance = amount * amount * (3 - 2 * amount) * (.23 + .77 * strength)
+      const binaural = hrtf ? distance : 0
       const now = context.currentTime
       function ramp(param, target) {
         param.cancelAndHoldAtTime(now)
         param.linearRampToValueAtTime(target, now + .045)
       }
-      function blendRoom(room, previous, mix, gain) {
-        if (previous === 0 && mix > 0) input.connect(room.input)
-        if (previous > 0 && mix === 0) input.disconnect(room.input)
-        ramp(room.gain, mix * gain)
+      if (binaural !== lastBinaural || distance !== lastDistance) {
+        if (binaural > 0 && !binauralSend) binauralSend = createBinauralSend(context, source, output)
+        // Chromium's HRTF response gets louder at higher sample rates.
+        const sendLevel = .34 * 48000 / Math.max(32000, context.sampleRate)
+        if (binauralSend) ramp(binauralSend, sendLevel * binaural)
+        // Offset some of the extra reflected energy when comparing modes.
+        ramp(direct.gain, 1 - .4 * distance - .15 * binaural ** 2)
+        lastBinaural = binaural
       }
-      if (subtleMix !== lastSubtle || strongMix !== lastStrong) {
-        ramp(input.frequency, 3600 - 600 * strength)
-        ramp(input.gain, -5 * subtleMix - 10.5 * strongMix)
-        ramp(direct.gain, 1 - .14 * subtleMix - .34 * strongMix)
-        blendRoom(subtle, lastSubtle, subtleMix, .32)
-        blendRoom(strong, lastStrong, strongMix, .68)
-        lastSubtle = subtleMix
-        lastStrong = strongMix
+      if (distance !== lastDistance) {
+        if (lastDistance === 0) source.connect(reflections.input)
+        if (distance === 0) source.disconnect(reflections.input)
+        ramp(stereo.gain, 1 - .84 * distance)
+        ramp(mono.gain, .84 * distance)
+        ramp(lowMid.gain, -1.8 * distance)
+        ramp(air.gain, -2 * distance)
+        ramp(reflections.gain, .94 * distance)
+        lastDistance = distance
       }
-      // Gate after the room so muting cuts off even pending reflections.
+      // Gate after the mix so muting cuts off even pending reflections.
       const shouldMute = muted || volume === 0
       if (silent !== shouldMute) {
         if (shouldMute) {
